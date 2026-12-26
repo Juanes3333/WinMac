@@ -162,11 +162,12 @@ static int road_check(int step, id<MTLDevice> d, id<MTLLibrary> lib)
 
 // Compare the midpoint of a drifting reflection over a moving texture to the
 // known answer. Repeating stripes must move with the road, not the camera.
-static int glass_check(int test, int speed, id<MTLDevice> d, id<MTLLibrary> lib)
+// `back` is the made picture's time, in parts of the interval before the current one.
+static int glass_check(int test, int speed, float back_part, id<MTLDevice> d, id<MTLLibrary> lib)
 {
     enum { W = 512, H = 320, N = W * H };
     static uint8_t old[N*4], blank[N*4], truth[N], pic[N * 4], back[N * 4]; static float z[N], mv[N * 2];
-    struct { uint32_t w, h, ow, oh; float sx, sy; uint32_t reverse, flags; float f, invF, aspect, pad; } a = { W, H, W, H, 1, 1, 1, 1, 500, 1 / 500.f, 1, 0 };
+    struct { uint32_t w, h, ow, oh; float sx, sy; uint32_t reverse, flags; float f, invF, aspect, shift; } a = { W, H, W, H, 1, 1, 1, 1, 500, 1 / 500.f, 1, back_part - 0.5f };
     id<MTLBuffer> mid = [d newBufferWithLength:N * 4 options:0], camera = [d newBufferWithLength:16 options:0], field = [d newBufferWithLength:N * 8 options:0];
     id<MTLBuffer> scene = [d newBufferWithLength:256 + (W / 8) * (H / 8) * 16 options:0];
     float *light = (float *)scene.contents + 64; // behind the scene check
@@ -174,10 +175,10 @@ static int glass_check(int test, int speed, id<MTLDevice> d, id<MTLLibrary> lib)
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
 
         int i=y*W+x;
-        int dx=speed, dy=speed/2, fx=x+dx/2, fy=y+dy/2;
+        int dx=speed, dy=speed/2, fx=x+(int)roundf(dx*back_part), fy=y+(int)roundf(dy*back_part);
         int drift=(int[]){0,4,10,0,0}[test];
         for(int k=0;k<3;k++) {
-            float t=k==0?0:k==1?1:0.5f;
+            float t=k==0?0:k==1?1:back_part;
             float u=x+dx*t, v=y+dy*t;
             float X=x+drift*t, Y=y;
             float chord = X - 240 - 0.24f*(Y-130);
@@ -230,7 +231,7 @@ static int glass_check(int test, int speed, id<MTLDevice> d, id<MTLLibrary> lib)
         int i=y*W+x,v=abs(back[i*4]-truth[i]);
         err+=v; bad+=v>25; ++n;
     }
-    printf("%-11s %3d %.3f %d/%d\n",(const char*[]){"glass-still","glass-4","glass-10","lane","lane-120"}[test],speed,err/n,bad,n);
+    printf("%-11s %3d %.3f %d/%d%s\n",(const char*[]){"glass-still","glass-4","glass-10","lane","lane-120"}[test],speed,err/n,bad,n,back_part==0.5f?"":back_part>0.5f?" at 1/3":" at 2/3");
     return err / n > (test >= 3 ? 1.0 : 18.0);
 }
 int main(void)
@@ -255,7 +256,10 @@ int main(void)
             if (![d supportsFamily:(MTLGPUFamily)1010]) return 0;
             for (int k = 0; k < 5; ++k)
                 for (int speed = 40; speed <= 120; speed += 40) @autoreleasepool {
-                    if (glass_check(k, speed, d, lib)) return 1;
+                    if (glass_check(k, speed, 0.5f, d, lib)) return 1;
+                    // WINMAC_METALFX_FG_FACTOR=3: whole pixels at a third too
+                    int third = speed == 40 ? 42 : speed == 80 ? 84 : 120;
+                    if (glass_check(k, third, 2 / 3.0f, d, lib) || glass_check(k, third, 1 / 3.0f, d, lib)) return 1;
                 }
             NSString *vectors = [projection() stringByReplacingOccurrencesOfString:@"output.write(half4(made, onTop.a), p);"
                                                                        withString:@"output.write(half4(half2(v),0.h,1.h), p);"];
