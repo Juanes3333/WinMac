@@ -23,4 +23,17 @@ Reading: 11.11 ms is not a multiple of 4.17 ms, and no run held it. The most eve
 
 ## Game baseline
 
-Not yet measured.
+Scene "Rush Hour, short" (60 s, on foot and then driving), 1080p Series S profile, render size balanced, rays 0, limit 30.
+One run each, in a window, M5 Pro only.
+
+| | FG off | 2X (settle, the default) |
+|---|---|---|
+| Rendered frames a second | 29.98 | 30.00 |
+| Presented a second | 29.98 | 60.00 |
+| GPU per rendered frame | 21.9 ms | 23.8 ms |
+| GPU making the frame (p50 / p95) | - | 1.69 / 2.00 ms |
+| Frame time p50 / p95 / p99 | 33.3 / 35.9 / 37.5 ms | 33.4 / 35.6 / 36.8 ms |
+| Real frame, end of present() to screen, p50 / p95 | 19.3 / 26.6 ms | 40.4 / 43.1 ms |
+| GPU errors | 0 | 0 |
+
+**Not measured in the game:** 2X with MetalFX's own interpolator, and 2X with the projection without the settle step.
